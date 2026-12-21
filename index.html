@@ -306,6 +306,10 @@ var DAY_INFO = {
   D: { title: 'Bacak / Kol / Core',  gapToNext: 1, next: 'A' }
 };
 
+// Gün B ve Gün D'de ortak kullanılan tanım — id'ler ayrı tutuluyor ki iki
+// günün kayıtları ve yarım kalan girişleri birbirine karışmasın.
+var LATERAL_RAISE = { name:'Lateral Raise', nameEn:'dumbbell lateral raise', unit:'kg', prescription:{ sets:3, target:'12-15 tekrar' } };
+
 var EXERCISES = {
   A: [
     { id:'a_deadlift',   name:'Barbell Deadlift',                 nameEn:'barbell deadlift',            unit:'kg',     prescription:{ sets:4, target:'6-10 tekrar' }, express:true },
@@ -322,7 +326,7 @@ var EXERCISES = {
     { id:'b_incline',    name:'Incline Dumbbell Press',            nameEn:'incline dumbbell press',      unit:'kg',     prescription:{ sets:4, target:'6-10 tekrar' }, express:true },
     { id:'b_flye',       name:'Cable Chest Fly',                   nameEn:'cable chest fly',             unit:'kg',     prescription:{ sets:3, target:'12-15 tekrar' }, express:true },
     { id:'b_shoulder',   name:'Seated Dumbbell Shoulder Press',    nameEn:'seated dumbbell shoulder press', unit:'kg',  prescription:{ sets:3, target:'12-15 tekrar' } },
-    { id:'b_lateral',    name:'Lateral Raise',                     nameEn:'dumbbell lateral raise',      unit:'kg',     prescription:{ sets:3, target:'12-15 tekrar' } },
+    Object.assign({ id:'b_lateral' }, LATERAL_RAISE),
     { id:'b_dip',        name:'Ağırlıklı Dips',                    nameEn:'weighted dips chest',         unit:'kg',     prescription:{ sets:4, target:'6-10 tekrar' } }
   ],
   C: [
@@ -337,10 +341,20 @@ var EXERCISES = {
     { id:'d_goblet',     name:'Dumbbell Goblet Squat',             nameEn:'dumbbell goblet squat',       unit:'kg',     prescription:{ sets:4, target:'6-10 tekrar' }, express:true },
     { id:'d_rdl',        name:'Romanian Deadlift',                 nameEn:'romanian deadlift',           unit:'kg',     prescription:{ sets:4, target:'6-10 tekrar' }, express:true },
     { id:'d_bulgarian',  name:'Dumbbell Bulgarian Split Squat',    nameEn:'dumbbell bulgarian split squat', unit:'kg_leg', prescription:{ sets:4, target:'6-10 tekrar/bacak' }, express:true },
-    { id:'d_lunge',      name:'Walking Lunge',                     nameEn:'walking lunge dumbbell',      unit:'kg_leg', prescription:{ sets:3, target:'12-15 tekrar/bacak' } },
+    { id:'d_incline',    name:'Incline Dumbbell Press',            nameEn:'incline dumbbell press',      unit:'kg',     prescription:{ sets:3, target:'8-12 tekrar' } },
+    Object.assign({ id:'d_lateral' }, LATERAL_RAISE),
     { id:'d_curl',       name:'Barbell Curl',                      nameEn:'barbell curl',                unit:'kg',     prescription:{ sets:4, target:'6-10 tekrar' } },
     { id:'d_pushdown',   name:'Triceps Pushdown',                  nameEn:'triceps pushdown cable',      unit:'kg',     prescription:{ sets:3, target:'12-15 tekrar' } },
-    { id:'d_plank',      name:'Plank (Core)',                      nameEn:'plank exercise',              unit:'sn',     prescription:{ sets:3, target:'45-60 sn' } }
+    { id:'d_pallof',     name:'Pallof Press (Core)',               nameEn:'pallof press cable',          unit:'kg_side', prescription:{ sets:3, target:'10-12 tekrar/yan' } }
+  ]
+};
+
+// Programdan çıkarılan hareketler — sadece Geçmiş ekranında eski kayıtların
+// adını gösterebilmek için tutuluyor, seans ekranında görünmezler.
+var RETIRED_EXERCISES = {
+  D: [
+    { id:'d_lunge', name:'Walking Lunge' },
+    { id:'d_plank', name:'Plank (Core)' }
   ]
 };
 
@@ -425,7 +439,7 @@ var PHASE2_SAFETY_WEEK = 16;
 // platoya/birikmiş yorgunluğa yol açabilir (bkz. program-degerlendirme.md,
 // Fitness Koçu #3). Bu haftalarda reçete edilen set sayısı ~%35 azaltılıp
 // gösterilir; egzersiz listesinin kendisi değişmez.
-var DELOAD_WEEKS = [6, 12, 18];
+var DELOAD_WEEKS = [6, 12, 18, 24];
 function isDeloadWeek(){ return DELOAD_WEEKS.indexOf(getCurrentWeek()) !== -1; }
 function deloadSetCount(sets){ return Math.max(1, Math.round(sets * 0.65)); }
 
@@ -456,6 +470,9 @@ var EXERCISE_CAUTIONS = {
   ],
   a_deadhang: [
     { firstTimeOnly: false, text: 'Bar yüksekliği sınırlı — dizleri bükerek ayak bileklerini arkada çaprazla, ayaklar yere değmesin.' }
+  ],
+  d_pallof: [
+    { firstTimeOnly: false, text: 'Gövdeyi döndürmeden kabloya direnç göster.' }
   ]
 };
 
@@ -519,9 +536,9 @@ function defaultState(){
   return {
     profile: {
       weightKg: 75,
-      heightCm: 191,
+      heightCm: 192,
       bodyFatPct: 20,
-      bodyAge: 36,
+      bodyAge: 37,
       proteinPerKg: 2.2,
       waterGoalBottles: 5
     },
@@ -725,6 +742,7 @@ function unitLabel(u){
   if (u === 'kg') return 'kg';
   if (u === 'kg_arm') return 'kg/kol';
   if (u === 'kg_leg') return 'kg/bacak';
+  if (u === 'kg_side') return 'kg/yan';
   if (u === 'sn') return 'sn';
   if (u === 'reps') return 'tekrar';
   return '';
@@ -1093,9 +1111,7 @@ function renderToday(){
 
   if (isDeloadWeek()){
     html += '<div class="banner">' +
-      '<b>🧘 Hafif Hafta</b>' +
-      '<p>Bu hafta (' + getCurrentWeek() + ') planlı bir toparlanma haftası — set sayıları ~%35 azaltıldı. ' +
-      'Ağırlıkları artırmaya çalışma, tekniğe ve toparlanmaya odaklan.</p>' +
+      '<p><b>🧘 Hafif hafta:</b> her harekette 1 set eksik yap, ağırlığı aynı tut, tekrarları zorlamadan bitir.</p>' +
       '</div>';
   }
 
@@ -1343,7 +1359,7 @@ function renderProtein(){
   var pct = target > 0 ? Math.min(100, Math.round(p.grams / target * 100)) : 0;
   var phase = getPhase();
   var phaseText = phase === 1
-    ? 'Faz 1 · Recomp — hafif kalori açığı + yüksek protein (%' + latestBodyFatPct() + ' → hedef ~%16-17 vücut yağı)'
+    ? 'Faz 1 · Recomp — kalori dengede ya da çok hafif açıkta, yüksek protein (%' + latestBodyFatPct() + ' → hedef ~%16-17 vücut yağı)'
     : 'Faz 2 · Lean Bulk — tanımın üzerine kas ekleme, kalori dengeye/hafif fazlaya çekilir';
   var tdee = estimatedTDEE();
   var calTarget = calorieTarget();
@@ -1480,7 +1496,7 @@ function renderHistory(){
       if (exIds.length === 0){
         html += '<div class="hist-ex">Egzersiz kaydı girilmedi</div>';
       } else {
-        var exDefs = EXERCISES[s.dayType];
+        var exDefs = EXERCISES[s.dayType].concat(RETIRED_EXERCISES[s.dayType] || []);
         html += '<div class="hist-ex">';
         exIds.forEach(function(id, i){
           var def = exDefs.filter(function(e){ return e.id === id; })[0];
